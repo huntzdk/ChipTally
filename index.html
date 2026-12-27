@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<title>Chip Tally</title>
+<meta name="claude:search" content="A one-screen mobile chip-count tracker for card games with 3 to 4 players. Type each player's remaining chips into a compact grid, review and save rounds, see who pays whom, and keep a history of every game marked settled or not settled. Felt-green card table look with poker-chip icons; similar to a poker ledger or home game settle-up calculator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef3ef,#0b1713);--card:light-dark(#fff,#13241d);--ink:light-dark(#11201a,#ecf3ee);--mute:light-dark(#56675f,#9db3a8);--line:light-dark(#d5dfd8,#26392f);--felt:#0f4d3a;--felt2:#0a3a2c;--red:#d7263d;--pos:light-dark(#0f7a55,#53d6a4);--neg:light-dark(#c2142f,#ff8792);--warnbg:light-dark(#fff3cd,#3b300b);--warnink:light-dark(#6b4c00,#ffd97a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;height:100dvh}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",Barlow,sans-serif;line-height:1.05;margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 14px;font-weight:600}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button:disabled,input:disabled{opacity:.5;cursor:not-allowed}
+.pos{color:var(--pos)}.neg{color:var(--neg)}.mute{color:var(--mute)}
+.wrap{width:100%;max-width:640px;margin:0 auto;padding:0 14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--felt);color:#fff;flex:none;padding:8px 0}
+.top .wrap{display:flex;align-items:center;gap:10px}
+.top h1{font-size:24px}
+.top p{margin:0;color:#cfe6dc;font-size:14px}
+.top .gear{margin-inline-start:auto;background:rgba(255,255,255,.12);color:#fff;display:flex;align-items:center;gap:6px}
+</style>
+<header class="top"><div class="wrap">
+  <svg width="34" height="34" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" fill="#d7263d"/><circle cx="26" cy="26" r="24" fill="none" stroke="#fff" stroke-width="6" stroke-dasharray="7 8.1"/><circle cx="26" cy="26" r="14" fill="#fff"/><text x="26" y="32" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="17" fill="#d7263d">kr</text></svg>
+  <div><h1>Chip Tally</h1><p id="sub">Game 1 · Round 1</p></div>
+  <button class="gear" id="openSetup" aria-label="Game setup: names and chips"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Setup</button>
+</div></header>
+
+<style>
+main{flex:1;min-height:0;display:flex}
+section.tab{display:none;flex:1;min-height:0;flex-direction:column;padding:10px 0 8px}
+section.tab.on{display:flex}
+section.tab>.wrap{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.grid{display:grid;gap:6px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px}
+.pn{min-height:36px;display:flex;align-items:center;justify-content:center;padding:0 3px;font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl{display:flex;justify-content:center}
+.ci{width:100%;height:clamp(36px,6dvh,50px);text-align:center;font-size:20px;font-weight:600;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0}
+.ci.big2{height:clamp(44px,7.5dvh,60px);font-size:24px}
+.pn.l{justify-content:flex-start;padding:0 4px;font-size:20px}
+.ci.pre{color:var(--mute);font-weight:500}
+.ci.bad{border-color:var(--neg);background:light-dark(#ffe8eb,#3a1218)}
+.rl{font-size:13px;color:var(--mute);font-weight:600;text-align:center}
+.rv,.rn{text-align:center;font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;white-space:nowrap}
+.rv{font-size:18px;border-top:1px dashed var(--line);padding-top:4px}.rl.first{border-top:1px dashed var(--line);padding-top:4px}
+.rn{font-size:22px}
+.total{border-radius:12px;padding:8px 12px;background:var(--card);border:1px solid var(--line);font-size:15px}
+.total.warn{background:var(--warnbg);color:var(--warnink);border-color:transparent}
+.err{color:var(--neg);font-size:14px;margin:0}
+.err:empty{display:none}
+.big{width:100%;min-height:52px;font-size:19px;background:var(--red);color:#fff;flex:none}
+.ghost{background:var(--card);border:1px solid var(--line)}
+.saved{background:var(--felt);color:#fff;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px;justify-content:space-between}
+.saved b{font-family:"Barlow Condensed";font-size:22px}
+.saved button{background:#fff;color:var(--felt);min-height:46px}
+.spacer{flex:1;min-height:0}
+.revcard{display:none;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;overflow-y:auto;min-height:0}
+.revcard h2{font-size:22px;margin-bottom:2px}
+.revcard{padding:10px 12px}
+.reviewing .revcard{display:block}
+.revcard{flex:none}
+.reviewing .ci{height:clamp(30px,4.6dvh,40px);font-size:17px}
+.reviewing .grid{gap:4px;padding:8px 10px}
+.reviewing .grid .rl.first,.reviewing .grid .rl.first~*{display:none}
+.revcard td,.revcard th{padding:4px}
+.reviewing #total,.reviewing #endErr,.reviewing #roundActions{display:none!important}
+#t-round>.wrap{overflow-y:auto}
+.foot{font-size:12px;color:var(--mute);text-align:center;margin:0}
+</style>
+<main>
+<section class="tab on" id="t-round" aria-label="Round"><div class="wrap">
+  <div class="grid" id="grid"></div>
+  <div class="revcard" id="review" role="region" aria-labelledby="revTitle">
+    <h2 id="revTitle">Review round</h2>
+    <div id="revBody"></div>
+    <p class="err" id="revErr"></p>
+    <div class="btns"><button class="ghost" id="revBack">Back</button><button class="big" id="revSave">Confirm and Save Round</button></div>
+  </div>
+  <p class="err" id="endErr"></p>
+  <div class="total" id="total"></div>
+  <div id="roundActions"></div>
+</div></section>
+
+<style>
+.hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.hd h2{font-size:26px}
+.bal{display:grid;grid-template-columns:minmax(0,6.5em) minmax(0,1fr) 5em;gap:8px;align-items:center;margin-top:6px}
+.bal .n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bal .v{text-align:end;font-family:"Barlow Condensed";font-size:22px;font-weight:700}
+.axis{position:relative;height:18px;background:var(--card);border:1px solid var(--line);border-radius:6px}
+.axis::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--mute)}
+.bar{position:absolute;top:2px;bottom:2px;border-radius:4px}
+.sub{font-family:"Barlow Condensed";font-size:20px;margin-top:4px}
+.pay{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-top:6px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.pay b{font-family:"Barlow Condensed";font-size:22px;white-space:nowrap}
+.badge{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:99px;white-space:nowrap}
+.b-set{background:var(--felt);color:#fff}.b-open{background:var(--warnbg);color:var(--warnink)}.b-play{background:var(--red);color:#fff}.b-none{background:var(--line);color:var(--ink)}
+.status{border-radius:14px;padding:10px 12px;background:var(--card);border:1px solid var(--line)}
+.status.done{background:var(--felt);color:#fff;border-color:transparent}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.confirm{background:var(--warnbg);color:var(--warnink);border-radius:12px;padding:10px 12px}
+.confirm .two{margin-top:8px}
+.danger{background:var(--neg);color:#fff}
+</style>
+<section class="tab" id="t-settle" aria-label="Settlement"><div class="wrap">
+  <div class="hd"><h2 id="setTitle">Settlement</h2><span id="setBadge"></span></div>
+  <div id="setBody" style="flex:1;min-height:0;overflow-y:auto"></div>
+  <div id="setActions"></div>
+</div></section>
+
+<style>
+.glist{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:4px}
+.gitem{width:100%;text-align:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:block}
+.gitem h3{font-size:22px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.gitem p{margin:2px 0 0;font-size:14px;font-weight:500}
+.filters{display:flex;gap:6px}
+.filters button{min-height:36px;padding:0 12px;font-size:14px;background:var(--card);border:1px solid var(--line)}
+.filters button[aria-pressed=true]{background:var(--felt);color:#fff;border-color:var(--felt)}
+.empty{text-align:center;color:var(--mute);padding:30px 10px}
+</style>
+<section class="tab" id="t-history" aria-label="History"><div class="wrap">
+  <div class="hd"><h2>All games</h2><span class="mute" id="histCount"></span></div>
+  <div class="filters" role="group" aria-label="Show games"><button data-filter="all">All</button><button data-filter="open">Not settled</button><button data-filter="set">Settled</button></div>
+  <div class="glist" id="glist"></div>
+</div></section>
+</main>
+
+<style>
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.sheet.on{display:flex}
+.sheet>div{background:var(--bg);width:100%;max-width:640px;max-height:94dvh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 14px 20px}
+.sheet h2{font-size:26px}
+.shd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.shd .x{background:var(--card);border:1px solid var(--line);width:44px;padding:0;font-size:22px}
+.btns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);gap:8px;margin-top:12px}
+.btns .big{font-size:17px;padding:0 8px}
+label.ack{display:flex;gap:10px;align-items:center;margin-top:8px;font-weight:600}
+label.ack input,label.tog input{width:22px;height:22px;flex:none}
+label.tog{display:flex;gap:10px;align-items:flex-start;margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.tscroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:6px 4px;text-align:end;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:start;white-space:normal}
+th{font-weight:600;color:var(--mute);font-size:13px}
+.f{width:100%;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 10px;font-size:16px}
+.f.bad{border-color:var(--neg)}
+.seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{background:none;min-width:52px;min-height:38px}.seg button[aria-pressed=true]{background:var(--felt);color:#fff}
+.nrows{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.crow{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;align-items:end;margin-top:6px}
+.crow label{font-size:12px;color:var(--mute);display:block}
+.crow .x{padding:0;background:none;border:1px solid var(--line);font-size:20px}
+.stk{background:var(--card);border-radius:12px;padding:8px 12px;margin-top:10px;font-size:15px}
+.sh3{font-size:20px;margin:12px 0 6px}
+.rd{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:8px;overflow:hidden}
+.rd>button{width:100%;text-align:start;background:none;border-radius:0;padding:8px 12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rd .body{padding:0 12px 10px}
+.test{display:flex;gap:8px;font-size:14px;padding:3px 0;border-bottom:1px solid var(--line)}
+.test b{flex:none;width:3.2em}
+details.chk{margin-top:14px}
+details.chk summary{cursor:pointer;font-weight:600;min-height:36px}
+.stack-col{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+</style>
+<div class="sheet" id="setup" role="dialog" aria-modal="true" aria-labelledby="setupTitle"><div>
+  <div class="shd"><h2 id="setupTitle">Game setup</h2><button class="x" data-close="setup" aria-label="Close">×</button></div>
+  <div id="setupBody"></div>
+</div></div>
+<div class="sheet" id="gsheet" role="dialog" aria-modal="true" aria-labelledby="gTitle"><div>
+  <div class="shd"><h2 id="gTitle">Game</h2><button class="x" data-close="gsheet" aria-label="Close">×</button></div>
+  <div id="gBody"></div>
+</div></div>
+
+<style>
+nav.tabs{flex:none;background:var(--felt2);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{flex:1;max-width:214px;background:none;color:#bfd8cc;border-radius:0;min-height:54px;font-size:16px}
+nav.tabs button[aria-selected=true]{color:#fff;box-shadow:inset 0 4px 0 var(--red)}
+</style>
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="round" aria-selected="true">Round</button>
+  <button role="tab" data-tab="settle" aria-selected="false">Settlement</button>
+  <button role="tab" data-tab="history" aria-selected="false">History</button>
+</nav>
+
+<script>
+{
+const KEY='chiptally.v1', MAXTYPES=6;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const kr=n=>(n>0?'+':n<0?'−':'')+Math.abs(n)+' kr';
+const cls=n=>n>0?'pos':n<0?'neg':'';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const day=ts=>new Date(ts).toLocaleDateString([], {day:'numeric',month:'short',year:'numeric'});
+const when=ts=>new Date(ts).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const COLORS=['#ffffff','#1f5fbf','#d7263d','#1a8f5a','#222222','#7a3fb5'];
+const DEFAULT_CHIPS=()=>[{id:'c1',value:1,start:10},{id:'c2',value:5,start:10}];
+
+/* ---------- pure logic (also used by the checks) ---------- */
+const startValue=chips=>chips.reduce((a,c)=>a+c.value*c.start,0);
+const sorted=chips=>[...chips].sort((a,b)=>a.value-b.value);
+const calc=(counts,chips)=>{const value=chips.reduce((a,c)=>a+(counts[c.id]||0)*c.value,0);return{value,net:value-startValue(chips)}};
+function parse(raw,max){
+  const t=String(raw??'').trim();
+  if(t==='')return{err:'enter a number'};
+  if(!/^\d+$/.test(t))return{err:'whole number, 0 or more'};
+  const n=+t; if(max!=null&&n>max)return{err:'max '+max+' with this chip set'};
+  return{n};
+}
+function makeGame(games,prev){
+  const no=games.reduce((m,g)=>Math.max(m,g.no),0)+1;
+  return{id:uid(),no,createdAt:Date.now(),
+    players:prev?prev.players.map(p=>({...p})):[1,2,3,4].map(i=>({id:'p'+i,name:'Player '+i})),
+    count:prev?.count||3,mode:prev?.mode||'chips',chips:prev?prev.chips.map(c=>({...c})):DEFAULT_CHIPS(),cseq:prev?.cseq||3,rounds:[],settledAt:null};
+}
+function fresh(){const g=makeGame([]);return{v:2,chipDefault:true,games:[g],cur:g.id,inputs:{},pre:{},prefill:true,stage:'enter',draft:null}}
+const active=g=>g.players.slice(0,g.count);
+const maxOf=(g,c)=>c.start*g.count;
+function balances(g){const b={};g.players.forEach(p=>b[p.id]=0);g.rounds.forEach(r=>r.rows.forEach(x=>b[x.pid]=(b[x.pid]||0)+x.net));return b}
+function settle(bal){
+  const d=[],c=[],out=[];
+  for(const [pid,a] of Object.entries(bal)){if(a<0)d.push({pid,a:-a});else if(a>0)c.push({pid,a})}
+  for(const x of d){const m=c.find(y=>y.a===x.a);if(m){out.push({from:x.pid,to:m.pid,amt:x.a});m.a=0;x.a=0}}
+  for(;;){d.sort((p,q)=>q.a-p.a);c.sort((p,q)=>q.a-p.a);if(!d[0]?.a||!c[0]?.a)break;const a=Math.min(d[0].a,c[0].a);out.push({from:d[0].pid,to:c[0].pid,amt:a});d[0].a-=a;c[0].a-=a}
+  return out;
+}
+function buildDraft(g,inputs){
+  const errs=[],chips=g.chips.map(c=>({...c})),sv=startValue(chips),mode=g.mode||'chips',rows=active(g).map(p=>{
+    const inp=inputs[p.id]||{};
+    if(mode==='total'){const r=parse(inp.total,sv*g.count);if(r.err){errs.push(p.id+'-total');return null}return{pid:p.id,name:p.name,counts:null,value:r.n,net:r.n-sv}}
+    const counts={};let bad=false;
+    chips.forEach(c=>{const r=parse(inp[c.id],maxOf(g,c));if(r.err){errs.push(p.id+'-'+c.id);bad=true}else counts[c.id]=r.n});
+    return bad?null:{pid:p.id,name:p.name,counts,...calc(counts,chips)};
+  });
+  if(errs.length)return{errs};
+  const total=rows.reduce((a,r)=>a+r.value,0),expected=sv*rows.length;
+  const chipTotals=mode==='chips'?chips.map(c=>({value:c.value,have:rows.reduce((a,r)=>a+r.counts[c.id],0),want:c.start*rows.length})):null;
+  return{id:uid(),mode,chips,startValue:sv,rows,total,expected,balanced:total===expected,chipTotals};
+}
+function saveRound(g,draft){
+  if(!draft||g.rounds.some(r=>r.id===draft.id))return false;
+  const n=g.rounds.reduce((m,r)=>Math.max(m,r.n),0)+1;
+  g.rounds.push({id:draft.id,n,ts:Date.now(),mode:draft.mode,chips:draft.chips,startValue:draft.startValue,rows:draft.rows.map(r=>({...r,counts:r.counts?{...r.counts}:null})),balanced:draft.balanced});
+  g.settledAt=null; // new money on the table: no longer settled
+  return true;
+}
+function deleteRound(g,rid){g.rounds=g.rounds.filter(r=>r.id!==rid);g.settledAt=null}
+function rename(g,pid,name){const t=name.trim();if(!t)return false;g.players.find(p=>p.id===pid).name=t;return true}
+const nameOf=(g,pid)=>g.players.find(p=>p.id===pid)?.name||pid;
+const isZero=g=>Object.values(balances(g)).every(v=>v===0);
+function status(st,g){
+  if(g.settledAt)return{k:'set',t:'Settled'};
+  if(!g.rounds.length)return{k:'none',t:g.id===st.cur?'Playing now':'No rounds'};
+  if(isZero(g))return{k:'set',t:'Nothing owed'};
+  return{k:g.id===st.cur?'play':'open',t:g.id===st.cur?'Playing · not settled':'Not settled'};
+}
+const isOpen=(st,g)=>!g.settledAt&&g.rounds.length>0&&!isZero(g);
+function migrate(j){
+  if(j.v===2)return j;
+  if(!j.chips){j.chips=DEFAULT_CHIPS();j.cseq=3;
+    const conv=o=>o&&('s' in o||'l' in o)?{c1:o.s,c2:o.l}:o;
+    for(const k in j.inputs)j.inputs[k]=conv(j.inputs[k]);
+    j.rounds.forEach(r=>{r.chips=DEFAULT_CHIPS();r.startValue=60;r.rows.forEach(x=>{if(!x.counts){x.counts={c1:x.s,c2:x.l};delete x.s;delete x.l}})});}
+  const g={id:uid(),no:1,createdAt:j.rounds[0]?.ts||Date.now(),players:j.players,count:j.count||3,chips:j.chips,cseq:j.cseq||3,rounds:j.rounds||[],settledAt:null};
+  return{v:2,games:[g],cur:g.id,inputs:j.inputs||{},stage:j.stage==='saved'?'saved':'enter',draft:null};
+}
+
+/* ---------- storage ---------- */
+let S;
+function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&(j.games||j.players))return migrate(j)}catch(e){}return null}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+const cur=()=>S.games.find(g=>g.id===S.cur);
+/* fill empty boxes with each player's starting chips (marked as untouched) */
+function prefillStart(){
+  if(!S.prefill||S.stage!=='enter')return;const g=cur(),sv=startValue(g.chips);S.pre??={};
+  const fill=(inp,key,k,v)=>{if(String(inp[key]??'').trim()===''||S.pre[k]){inp[key]=String(v);S.pre[k]=true}};
+  active(g).forEach(p=>{const inp=(S.inputs[p.id]??={});
+    if((g.mode||'chips')==='total')fill(inp,'total',p.id+'-total',sv);
+    else g.chips.forEach(c=>fill(inp,c.id,p.id+'-'+c.id,c.start))});
+}
+function clearRound(){S.inputs={};S.pre={};S.draft=null;S.stage='enter';prefillStart()}
+
+/* ---------- UI state ---------- */
+let saving=false,filter='all',askNew=false,gOpen=null,gRound=null,gConfirm=null;
+const colorOf=(chips,id)=>COLORS[Math.max(0,chips.findIndex(c=>c.id===id))%COLORS.length];
+function chip(col,t,sz=30){const w=col==='#ffffff',l=String(t).length;
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="${col}" stroke="${w?'#bbb':'none'}"/><circle cx="17" cy="17" r="16" fill="none" stroke="${w?'#d7263d':'#fff'}" stroke-width="3.5" stroke-dasharray="4.5 5.5"/><circle cx="17" cy="17" r="10.5" fill="#fff" stroke="${w?'#ddd':'none'}"/><text x="17" y="${l>2?21:22}" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="${l>2?11:14}" fill="${w?'#d7263d':col}">${esc(t)}</text></svg>`}
+const stackText=chips=>sorted(chips).map(c=>`${c.start}×${c.value}`).join(' + ')+' = '+startValue(chips)+' kr';
+const nextN=g=>g.rounds.reduce((m,r)=>Math.max(m,r.n),0)+(S.stage==='saved'?0:1);
+const badge=(st,g)=>{const s=status(st,g);return `<span class="badge b-${s.k}">${s.t}</span>`};
+const open=id=>$(id).classList.add('on'),close=id=>$(id).classList.remove('on');
+
+/* ---------- Round ---------- */
+function renderRound(){
+  const g=cur(),locked=S.stage!=='enter',ps=active(g),cs=sorted(g.chips);
+  $('sub').textContent=`Game ${g.no} · Round ${nextN(g)}`;
+  const grid=$('grid');let h;
+  const pc=(p,k)=>S.pre?.[p.id+'-'+k]?' pre':'';
+  if((g.mode||'chips')==='total'){
+    grid.style.gridTemplateColumns='minmax(0,1fr) minmax(0,7.5em) minmax(0,5em)';
+    h='<span class="rl" style="text-align:start">Player</span><span class="rl">Ended with (kr)</span><span class="rl">Net kr</span>'+ps.map(p=>
+      `<div class="pn l">${esc(p.name)}</div><input class="ci big2${pc(p,'total')}" id="in-${p.id}-total" inputmode="numeric" enterkeyhint="next" autocomplete="off" placeholder="–" aria-label="${esc(p.name)}, kr at end of round" data-pid="${p.id}" data-k="total" value="${esc(S.inputs[p.id]?.total??'')}" ${locked?'disabled':''}><div class="rn" id="net-${p.id}">–</div>`).join('');
+    grid.innerHTML=h;
+  }else{
+  grid.style.gridTemplateColumns=`32px repeat(${ps.length},minmax(0,1fr))`;
+  h='<span></span>'+ps.map(p=>`<div class="pn">${esc(p.name)}</div>`).join('');
+  cs.forEach(c=>{h+=`<div class="cl" title="${c.value} kr chips">${chip(colorOf(g.chips,c.id),c.value)}</div>`+ps.map(p=>
+    `<input class="ci${S.pre?.[p.id+'-'+c.id]?' pre':''}" id="in-${p.id}-${c.id}" inputmode="numeric" enterkeyhint="next" autocomplete="off" placeholder="–" aria-label="${esc(p.name)}, ${c.value} kr chips left" data-pid="${p.id}" data-k="${c.id}" value="${esc(S.inputs[p.id]?.[c.id]??'')}" ${locked?'disabled':''}>`).join('')});
+  h+='<div class="rl first">Left</div>'+ps.map(p=>`<div class="rv" id="val-${p.id}">–</div>`).join('');
+  h+='<div class="rl">Net kr</div>'+ps.map(p=>`<div class="rn" id="net-${p.id}">–</div>`).join('');
+  grid.innerHTML=h;}
+  $('roundActions').innerHTML=S.stage==='saved'
+    ?`<div class="saved"><div><b>Round ${g.rounds.at(-1).n} saved</b><div style="font-size:14px;color:#cfe6dc">Balances carry over</div></div><button id="nextBtn">Start Next Round</button></div>`
+    :`<button class="big" id="endBtn">End Round</button>`;
+  live();
+}
+function live(){
+  const g=cur(),sv=startValue(g.chips),tm=(g.mode||'chips')==='total';let tot=0,ok=true,firstErr='';
+  const sign=v=>(v>0?'+':v<0?'−':'')+Math.abs(v);
+  active(g).forEach(p=>{
+    const inp=S.inputs[p.id]||{},counts={},n=$('net-'+p.id),val=$('val-'+p.id);let bad=false,value=0;
+    const check=(key,max,label)=>{const r=parse(inp[key],max),el=$('in-'+p.id+'-'+key),typed=String(inp[key]??'').trim()!=='';
+      if(el)el.classList.toggle('bad',!!(r.err&&typed));if(r.err&&typed&&!firstErr)firstErr=`${p.name}${label}: ${r.err}`;if(r.err)bad=true;return r};
+    if(tm){const r=check('total',sv*g.count,'');if(!r.err)value=r.n}
+    else g.chips.forEach(c=>{const r=check(c.id,maxOf(g,c),`, ${c.value} kr`);if(!r.err)counts[c.id]=r.n});
+    if(bad){ok=false;if(val)val.textContent='–';n.textContent='–';n.className='rn';return}
+    if(!tm)value=calc(counts,g.chips).value;
+    tot+=value;if(val)val.textContent=value+' kr';n.textContent=sign(value-sv);n.className='rn '+cls(value-sv);
+  });
+  $('endErr').textContent=firstErr;
+  const exp=startValue(g.chips)*g.count,t=$('total');
+  if(!ok){t.className='total';t.innerHTML=`Table so far: <b>${tot}</b> of ${exp} kr`;return}
+  const bal=tot===exp;t.className='total'+(bal?'':' warn');
+  t.innerHTML=bal?`Table balances: <b>${tot} kr</b> = ${exp} kr`:`<b>Doesn't balance:</b> ${tot} kr, should be ${exp} kr (${tot>exp?'+':'−'}${Math.abs(tot-exp)}). Recount.`;
+}
+const chipTable=(chips,rows,nm)=>{if(!rows[0]?.counts)return `<div class="tscroll"><table><thead><tr><th>Player</th><th>Ended with</th><th>Net</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${nm(r)}</td><td>${r.value} kr</td><td class="${cls(r.net)}"><b>${kr(r.net)}</b></td></tr>`).join('')}</tbody></table></div>`;const cs=sorted(chips);
+  return `<div class="tscroll"><table><thead><tr><th>Player</th>${cs.map(c=>`<th>${c.value} kr</th>`).join('')}<th>Left</th><th>Net</th></tr></thead><tbody>${
+    rows.map(r=>`<tr><td>${nm(r)}</td>${cs.map(c=>`<td>${r.counts[c.id]}</td>`).join('')}<td>${r.value}</td><td class="${cls(r.net)}"><b>${kr(r.net)}</b></td></tr>`).join('')}</tbody></table></div>`};
+function showReview(){
+  const d=S.draft;
+  renderRound();
+  $('revTitle').textContent=`Round ${nextN(cur())} summary`;
+  $('revBody').innerHTML=`<div class="tscroll"><table><thead><tr><th>Player</th><th>Left</th><th>Net</th></tr></thead><tbody>${d.rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.value} kr</td><td class="${cls(r.net)}"><b>${kr(r.net)}</b></td></tr>`).join('')}</tbody></table></div>`+(d.balanced?`<p class="pos" style="font-weight:600;margin:6px 0 0">Balanced: ${d.total} kr on the table.</p>`
+    :`<div class="total warn" style="margin-top:8px"><b>Warning:</b> total is ${d.total} kr but should be ${d.expected} kr.${d.chipTotals?'<br>Chips: '+d.chipTotals.map(x=>`${x.have}×${x.value} kr${x.have!==x.want?` <b>(expected ${x.want})</b>`:''}`).join(', ')+'.':' Someone may have miscounted.'}
+      <label class="ack"><input type="checkbox" id="ack"> Save it anyway</label></div>`);
+  $('revErr').textContent='';$('revSave').disabled=false;$('t-round').classList.add('reviewing');$('revSave').focus();
+}
+
+/* ---------- Settlement ---------- */
+function settleHTML(g){
+  const b=balances(g),ids=g.players.filter((p,i)=>i<g.count||b[p.id]!==0).map(p=>p.id),top=Math.max(1,...ids.map(i=>Math.abs(b[i])));
+  let h=`<p class="mute" style="margin:0;font-size:14px">${g.rounds.length} round${g.rounds.length===1?'':'s'} · positive = is owed, negative = owes</p>`+ids.map(i=>{const v=b[i],w=Math.abs(v)/top*50;
+    return `<div class="bal"><span class="n">${esc(nameOf(g,i))}</span><div class="axis"><div class="bar" style="${v>=0?'left:50%':'right:50%'};width:${w}%;background:${v>=0?'var(--pos)':'var(--neg)'}"></div></div><span class="v ${cls(v)}">${kr(v)}</span></div>`}).join('');
+  const sum=ids.reduce((a,i)=>a+b[i],0),tr=settle(b);
+  h+=`<h3 class="sub">Who pays whom</h3>`;
+  if(!g.rounds.length)h+='<p class="mute" style="margin:0">No rounds saved yet.</p>';
+  else if(!tr.length&&sum===0)h+='<p class="mute" style="margin:0">Nobody owes anything.</p>';
+  else h+=tr.map(t=>`<div class="pay"><span><b style="font-size:19px">${esc(nameOf(g,t.from))}</b> pays <b style="font-size:19px">${esc(nameOf(g,t.to))}</b></span><b>${t.amt} kr</b></div>`).join('');
+  if(sum!==0)h+=`<div class="total warn" style="margin-top:6px">Off by ${kr(sum)}: a saved round didn't balance. Check History.</div>`;
+  return h;
+}
+function renderSettle(){
+  const g=cur();
+  $('setTitle').textContent=`Game ${g.no}`;
+  $('setBadge').innerHTML=badge(S,g);
+  $('setBody').innerHTML=settleHTML(g);
+  let a='';
+  if(askNew)a=`<div class="confirm">Start game ${S.games.reduce((m,x)=>Math.max(m,x.no),0)+1}? Game ${g.no} stays in History${isOpen(S,g)?' as <b>not settled</b>':''}. Names and chips carry over.<div class="two"><button class="ghost" data-new="no">Cancel</button><button class="big" style="min-height:44px;font-size:16px" data-new="yes">Start new game</button></div></div>`;
+  else if(g.settledAt)a=`<div class="status done"><b>Settled</b> ${esc(when(g.settledAt))}</div><div class="two"><button class="ghost" data-settle="undo">Mark not settled</button><button class="big" style="min-height:44px;font-size:16px" data-new="ask">New game</button></div>`;
+  else if(g.rounds.length)a=`<div class="two"><button class="ghost" data-new="ask">New game</button><button class="big" style="min-height:44px;font-size:16px" data-settle="do">${isZero(g)?'Mark as settled':'Mark as paid & settled'}</button></div>`;
+  $('setActions').innerHTML=a;
+}
+
+/* ---------- History ---------- */
+function renderHistory(){
+  const open=S.games.filter(g=>isOpen(S,g)).length;
+  $('histCount').textContent=`${S.games.length} game${S.games.length===1?'':'s'} · ${open} not settled`;
+  document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter===filter));
+  const list=[...S.games].sort((a,b)=>b.no-a.no).filter(g=>filter==='all'||(filter==='open'?isOpen(S,g):!isOpen(S,g)));
+  $('glist').innerHTML=list.length?list.map(g=>{const b=balances(g);
+    return `<button class="gitem" data-game="${g.id}"><h3>Game ${g.no}${badge(S,g)}</h3><p class="mute">${esc(day(g.createdAt))} · ${g.rounds.length} round${g.rounds.length===1?'':'s'}</p>
+      <p>${active(g).map(p=>`${esc(p.name)} <span class="${cls(b[p.id])}">${kr(b[p.id])}</span>`).join(' · ')}</p></button>`}).join('')
+    :'<p class="empty">No games here.</p>';
+}
+function renderGameSheet(){
+  const g=S.games.find(x=>x.id===gOpen);if(!g){close('gsheet');return}
+  $('gTitle').innerHTML=`Game ${g.no} ${badge(S,g)}`;
+  let h=`<p class="mute" style="margin:0 0 6px">Started ${esc(day(g.createdAt))}${g.settledAt?' · settled '+esc(when(g.settledAt)):''}</p>`+settleHTML(g);
+  h+=`<h3 class="sh3">Rounds</h3>`+([...g.rounds].reverse().map(r=>{const o=gRound===r.id;
+    return `<div class="rd"><button data-ground="${r.id}" aria-expanded="${o}"><b>Round ${r.n}</b><span class="mute">${esc(when(r.ts))}${r.balanced?'':' · unbalanced'}</span><span style="width:100%;font-size:14px">${r.rows.map(x=>`${esc(nameOf(g,x.pid))} <span class="${cls(x.net)}">${kr(x.net)}</span>`).join(' · ')}</span></button>
+      ${o?`<div class="body"><p class="mute" style="margin:0 0 4px;font-size:13px">Stack: ${stackText(r.chips)}</p>${chipTable(r.chips,r.rows,x=>{const now=nameOf(g,x.pid);return esc(now)+(now!==x.name?`<br><span class="mute" style="font-size:12px">was ${esc(x.name)}</span>`:'')})}
+        ${gConfirm==='r:'+r.id?`<div class="confirm" style="margin-top:8px">Delete round ${r.n}? Balances will be recalculated${g.settledAt?' and the game marked not settled':''}.<div class="two"><button class="ghost" data-gc="cancel">Cancel</button><button class="danger" data-gdelround="${r.id}">Delete round</button></div></div>`
+          :`<button class="ghost" style="margin-top:8px" data-gc="r:${r.id}">Delete this round</button>`}</div>`:''}</div>`}).join('')||'<p class="mute">No rounds.</p>');
+  h+='<div class="stack-col">';
+  if(g.rounds.length)h+=g.settledAt?`<button class="ghost" data-gsettle="undo">Mark not settled</button>`:`<button class="big" style="min-height:46px;font-size:17px" data-gsettle="do">Mark as settled</button>`;
+  if(g.id!==S.cur)h+=`<button class="ghost" data-gplay>Continue playing this game</button>`;
+  h+=gConfirm==='g'?`<div class="confirm">Delete game ${g.no} and all its rounds? This can't be undone.<div class="two"><button class="ghost" data-gc="cancel">Cancel</button><button class="danger" data-gdel>Delete game</button></div></div>`
+    :`<button class="ghost" style="color:var(--neg)" data-gc="g">Delete this game</button>`;
+  $('gBody').innerHTML=h+'</div>';
+}
+
+/* ---------- Setup ---------- */
+function renderSetup(){
+  const g=cur(),locked=S.stage!=='enter';
+  $('setupTitle').textContent=`Game ${g.no} setup`;
+  $('setupBody').innerHTML=`<div class="hd"><h3 class="sh3" style="margin:0">Players</h3><div class="seg" role="group" aria-label="Number of players"><button data-count="3" aria-pressed="${g.count===3}" ${locked?'disabled':''}>3</button><button data-count="4" aria-pressed="${g.count===4}" ${locked?'disabled':''}>4</button></div></div>
+    <div class="nrows" style="margin-top:8px">${active(g).map((p,i)=>`<input class="f" id="sn-${p.id}" data-name="${p.id}" value="${esc(p.name)}" aria-label="Name of player ${i+1}" autocomplete="off" enterkeyhint="next">`).join('')}</div>
+    <p class="err" id="snErr"></p>
+    <h3 class="sh3">Each round, enter</h3>
+    <div class="seg" role="group" aria-label="How to enter results"><button data-mode="chips" aria-pressed="${(g.mode||'chips')==='chips'}" ${locked?'disabled':''}>Count each chip</button><button data-mode="total" aria-pressed="${g.mode==='total'}" ${locked?'disabled':''}>Total kr</button></div>
+    <p class="mute" style="margin:4px 0 0;font-size:14px">${(g.mode||'chips')==='total'?'One box per player: how many kr they ended the round with. Faster, but can’t show which chip was miscounted.':'One box per chip type per player, so a miscount shows up by chip type.'}</p>
+    <h3 class="sh3">Starting chips for each player</h3>
+    ${locked?'<p class="mute" style="margin:0;font-size:14px">Players and chips can change once you start the next round.</p>':''}
+    ${sorted(g.chips).map(c=>`<div class="crow">${chip(colorOf(g.chips,c.id),c.value)}
+      <div><label for="cv-${c.id}">Value (kr)</label><input class="f" id="cv-${c.id}" data-cv="${c.id}" inputmode="numeric" value="${c.value}" ${locked?'disabled':''}></div>
+      <div><label for="cs-${c.id}">How many each</label><input class="f" id="cs-${c.id}" data-cs="${c.id}" inputmode="numeric" value="${c.start}" ${locked?'disabled':''}></div>
+      <button class="x" data-rmchip="${c.id}" aria-label="Remove ${c.value} kr chip" ${locked||g.chips.length<2?'disabled':''}>×</button></div>`).join('')}
+    <p class="err" id="ceErr"></p>
+    <label class="tog"><input type="checkbox" id="prefillTog" ${S.prefill?'checked':''}><span><b>Fill in the starting amount every round</b><br><span class="mute" style="font-size:14px">Each new round starts with the starting amount in every box (shown in grey). Just change the ones that are different.</span></span></label>
+    <button class="ghost" style="margin-top:8px;width:100%" id="addChip" ${locked||g.chips.length>=MAXTYPES?'disabled':''}>+ Add chip type</button>
+    <div class="stk">Each player starts with <b id="stk">${stackText(g.chips)}</b><br><span class="mute" style="font-size:13px">Saved rounds keep the chips they were played with. Prototype: everything is saved in this browser only.</span></div>
+    <button class="big" style="margin-top:12px" data-close="setup">Done</button>
+    <details class="chk" id="checks"><summary>Calculation checks</summary><div id="testOut"></div></details>`;
+}
+function chipEdit(el){
+  const g=cur(),id=el.dataset.cv||el.dataset.cs,isVal=!!el.dataset.cv,c=g.chips.find(x=>x.id===id),r=parse(el.value,isVal?100000:1000);
+  let msg=r.err||(r.n===0?(isVal?'value must be at least 1 kr':'must be at least 1 chip'):'');
+  if(!msg&&isVal&&g.chips.some(x=>x.id!==id&&x.value===r.n))msg='there is already a '+r.n+' kr chip';
+  el.classList.toggle('bad',!!msg);$('ceErr').textContent=msg?`${isVal?'Value':'Count'}: ${msg} (still using ${isVal?c.value+' kr':c.start})`:'';
+  if(msg)return;
+  if(isVal)c.value=r.n;else c.start=r.n;
+  prefillStart();persist();$('stk').textContent=stackText(g.chips);renderRound();
+}
+function render(){renderRound();renderSettle();renderHistory();if($('gsheet').classList.contains('on'))renderGameSheet()}
+function goTab(t){document.querySelectorAll('nav.tabs button').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===t));document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t))}
+
+/* ---------- events ---------- */
+function nextField(el){
+  const g=cur(),order=[];active(g).forEach(p=>(g.mode||'chips')==='total'?order.push('in-'+p.id+'-total'):sorted(g.chips).forEach(c=>order.push('in-'+p.id+'-'+c.id)));
+  const i=order.indexOf(el.id);const n=$(order[i+1]);if(n)n.focus();else{el.blur();$('endBtn')?.focus()}
+}
+document.addEventListener('focusin',e=>{if(e.target.matches('.ci'))setTimeout(()=>e.target.select(),0)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.ci')){e.preventDefault();nextField(e.target)}});
+document.addEventListener('input',e=>{
+  const el=e.target,d=el.dataset;
+  if(el.matches('.ci')){(S.inputs[d.pid]??={})[d.k]=el.value;if(S.pre)delete S.pre[d.pid+'-'+d.k];el.classList.remove('pre');live();persist()}
+  else if(d.name){const ok=rename(cur(),d.name,el.value);$('snErr').textContent=ok?'':'A name can’t be empty (keeping “'+nameOf(cur(),d.name)+'”)';if(ok){persist();render()}}
+  else if(d.cv||d.cs)chipEdit(el);
+});
+document.addEventListener('change',e=>{if(e.target.id==='prefillTog'){S.prefill=e.target.checked;if(S.prefill)prefillStart();else{for(const k in S.pre){const [p,c]=k.split('-');if(S.inputs[p])S.inputs[p][c]=''}S.pre={}}persist();render();return}if(e.target.dataset.cv||e.target.dataset.cs)renderSetup()});
+document.addEventListener('focusout',e=>{const d=e.target.dataset;if(d.name){e.target.value=nameOf(cur(),d.name);$('snErr').textContent=''}});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset,g=cur();
+  if(d.tab){goTab(d.tab);return}
+  if(d.close){close(d.close);if(d.close==='gsheet'){gOpen=gRound=gConfirm=null}return}
+  if(b.id==='openSetup'){renderSetup();open('setup');return}
+  if(d.mode){g.mode=d.mode;S.inputs={};S.pre={};prefillStart();persist();renderSetup();render();return}
+  if(d.count){g.count=+d.count;prefillStart();persist();renderSetup();render();return}
+  if(b.id==='addChip'){const used=g.chips.map(c=>c.value),v=[1,2,5,10,20,25,50,100].find(x=>!used.includes(x))||Math.max(...used)*2;
+    const nc={id:'c'+(g.cseq++),value:v,start:10};g.chips.push(nc);prefillStart();persist();renderSetup();render();$('cv-'+nc.id).focus();return}
+  if(d.rmchip){if(g.chips.length<2)return;g.chips=g.chips.filter(c=>c.id!==d.rmchip);for(const k in S.inputs)delete S.inputs[k][d.rmchip];persist();renderSetup();render();return}
+  if(b.id==='endBtn'){const dr=buildDraft(g,S.inputs);
+    if(dr.errs){dr.errs.forEach(id=>$('in-'+id).classList.add('bad'));const [p,k]=dr.errs[0].split('-'),c=g.chips.find(x=>x.id===k);
+      $('endErr').textContent=c?`${nameOf(g,p)}, ${c.value} kr: ${parse(S.inputs[p]?.[k],maxOf(g,c)).err}. Fill in every box.`:`${nameOf(g,p)}: ${parse(S.inputs[p]?.total,startValue(g.chips)*g.count).err}. Fill in every box.`;$('in-'+dr.errs[0]).focus();return}
+    S.draft=dr;S.stage='review';persist();showReview();return}
+  if(b.id==='revBack'){S.stage='enter';S.draft=null;persist();$('t-round').classList.remove('reviewing');renderRound();return}
+  if(b.id==='revSave'){
+    if(saving)return;
+    if(!S.draft.balanced&&!$('ack')?.checked){$('revErr').textContent='Tick “Save it anyway” or go back and recount.';return}
+    saving=true;b.disabled=true;
+    if(saveRound(g,S.draft)){S.stage='saved';persist()}
+    $('t-round').classList.remove('reviewing');render();saving=false;return}
+  if(b.id==='nextBtn'){clearRound();persist();render();const f=document.querySelector('.ci');f?.focus();return}
+  if(d.settle){g.settledAt=d.settle==='do'?Date.now():null;persist();render();return}
+  if(d.new){if(d.new==='ask')askNew=true;else if(d.new==='no')askNew=false;else{const ng=makeGame(S.games,g);S.games.push(ng);S.cur=ng.id;clearRound();askNew=false;persist();render();goTab('round');return}renderSettle();return}
+  if(d.filter){filter=d.filter;renderHistory();return}
+  if(d.game){gOpen=d.game;gRound=gConfirm=null;renderGameSheet();open('gsheet');return}
+  if(d.ground){gRound=gRound===d.ground?null:d.ground;gConfirm=null;renderGameSheet();return}
+  if(d.gc){gConfirm=d.gc==='cancel'?null:d.gc;renderGameSheet();return}
+  const og=S.games.find(x=>x.id===gOpen);
+  if(og&&d.gdelround){deleteRound(og,d.gdelround);gConfirm=gRound=null;persist();render();return}
+  if(og&&d.gsettle){og.settledAt=d.gsettle==='do'?Date.now():null;persist();render();return}
+  if(og&&'gplay' in d){S.cur=og.id;clearRound();askNew=false;persist();close('gsheet');gOpen=null;render();goTab('round');return}
+  if(og&&'gdel' in d){S.games=S.games.filter(x=>x.id!==og.id);if(!S.games.length)S.games.push(makeGame([]));
+    if(S.cur===og.id){S.cur=[...S.games].sort((a,b)=>b.no-a.no)[0].id;clearRound()}
+    close('gsheet');gOpen=gConfirm=null;persist();render();return}
+});
+document.addEventListener('toggle',e=>{if(e.target.id==='checks'&&e.target.open)runChecks()},true);
+
+/* ---------- checks: the required test cases ---------- */
+function runChecks(){
+  const T=[],t=(name,fn)=>{let ok=false;try{ok=fn()}catch(e){}T.push({name,ok})};
+  const D=DEFAULT_CHIPS();
+  const play=(vals,chips)=>{const g=makeGame([]);g.mode='chips';if(chips)g.chips=chips;g.count=vals.length;const inp={};active(g).forEach((p,i)=>{inp[p.id]={};g.chips.forEach((c,j)=>inp[p.id][c.id]=String(vals[i][j]))});return{g,inp}};
+  const roundOf=(vals,chips)=>{const {g,inp}=play(vals,chips);return buildDraft(g,inp)};
+  t('10 small + 10 large = 60 kr, net 0',()=>{const c=calc({c1:10,c2:10},D);return c.value===60&&c.net===0});
+  t('No chips left = net −60 kr',()=>calc({c1:0,c2:0},D).net===-60);
+  t('Invalid counts rejected (−1, 2.5, abc, blank, over max)',()=>['-1','2.5','abc','',' '].every(v=>parse(v,30).err)&&parse('31',30).err&&parse('30',30).n===30);
+  t('Three players at 60 kr each all net 0',()=>{const d=roundOf([[10,10],[10,10],[10,10]]);return d.balanced&&d.rows.every(r=>r.net===0)});
+  t('0, 90, 90 kr → −60, +30, +30',()=>{const d=roundOf([[0,0],[15,15],[15,15]]);return d.rows.map(r=>r.net).join()==='-60,30,30'&&d.balanced});
+  t('Settlement: one player pays the other two 30 kr each',()=>{const tr=settle({p1:-60,p2:30,p3:30});return tr.length===2&&tr.every(x=>x.from==='p1'&&x.amt===30)});
+  t('Unbalanced round is flagged',()=>{const d=roundOf([[0,0],[15,15],[10,14]]);return d.balanced===false&&d.total===170});
+  t('Next round keeps balances',()=>{const {g,inp}=play([[0,0],[15,15],[15,15]]);saveRound(g,buildDraft(g,inp));const b=balances(g);return b.p1===-60&&b.p2===30});
+  t('Saving twice creates only one round',()=>{const {g,inp}=play([[10,10],[10,10],[10,10]]),d=buildDraft(g,inp);saveRound(g,d);saveRound(g,d);return g.rounds.length===1});
+  t('Renaming keeps a player’s history',()=>{const {g,inp}=play([[0,0],[15,15],[15,15]]);saveRound(g,buildDraft(g,inp));rename(g,'p1','Anna');return nameOf(g,g.rounds[0].rows[0].pid)==='Anna'&&balances(g).p1===-60});
+  t('Saved data can be written and read back',()=>{const k=KEY+'.check',v=JSON.stringify(fresh());localStorage.setItem(k,v);const ok=localStorage.getItem(k)===v;localStorage.removeItem(k);return ok});
+  t('Custom chips 1/2/5/10 kr (10/10/10/5 each) = 130 kr',()=>{const C=[{id:'a',value:1,start:10},{id:'b',value:2,start:10},{id:'c',value:5,start:10},{id:'d',value:10,start:5}];return startValue(C)===130&&roundOf([[0,0,0,0],[20,10,10,5],[10,20,10,5],[10,10,20,10]],C).rows.map(r=>r.net).join()==='-130,10,20,100'});
+  t('Old rounds keep their chip values after setup changes',()=>{const {g,inp}=play([[0,0],[15,15],[15,15]]);saveRound(g,buildDraft(g,inp));g.chips[1].value=10;return balances(g).p1===-60});
+  t('New game keeps the old one, not settled, in history',()=>{const st=fresh(),g=st.games[0];g.mode='chips';const {inp}=play([[0,0],[15,15],[15,15]]);saveRound(g,buildDraft(g,inp));const ng=makeGame(st.games,g);st.games.push(ng);st.cur=ng.id;return st.games.length===2&&ng.no===2&&isOpen(st,g)&&ng.rounds.length===0&&ng.players[0].name===g.players[0].name});
+  t('Marking settled; a new round or deleted round un-settles',()=>{const {g,inp}=play([[0,0],[15,15],[15,15]]);saveRound(g,buildDraft(g,inp));g.settledAt=1;const st={cur:'x'};const a=!isOpen(st,g);deleteRound(g,g.rounds[0].id);return a&&g.settledAt===null});
+  t('Older saved data loads as game 1',()=>{const j=migrate({players:fresh().games[0].players,count:3,inputs:{p1:{s:'3',l:'4'}},rounds:[{id:'x',n:1,ts:0,rows:[{pid:'p1',name:'A',s:0,l:0,value:0,net:-60}],balanced:true}]});return j.v===2&&j.games.length===1&&j.games[0].rounds[0].rows[0].counts.c1===0&&j.inputs.p1.c2==='4'});
+  t('Starting chips are filled in and kept separate from typed ones',()=>{const keep=S;try{S=fresh();cur().mode='chips';prefillStart();const g=cur(),ok1=S.inputs.p1.c1==='10'&&S.pre['p1-c1'];S.inputs.p1.c1='3';delete S.pre['p1-c1'];g.chips[0].start=12;prefillStart();const ok2=S.inputs.p1.c1==='3'&&S.inputs.p2.c1==='12';const d=buildDraft(g,S.inputs);return ok1&&ok2&&!d.errs}finally{S=keep}});
+  const tot=v=>{const g=makeGame([]);g.mode='total';g.count=v.length;const inp={};active(g).forEach((p,i)=>inp[p.id]={total:String(v[i])});return{g,inp,d:buildDraft(g,inp)}};
+  t('Total kr entry: 0, 90, 90 → −60, +30, +30 and settles',()=>{const {g,d}=tot([0,90,90]);saveRound(g,d);const tr=settle(balances(g));return d.balanced&&d.rows.map(r=>r.net).join()==='-60,30,30'&&tr.length===2&&tr.every(x=>x.amt===30)});
+  t('Total kr entry: 60 each → all 0',()=>tot([60,60,60]).d.rows.every(r=>r.net===0));
+  t('Total kr entry: invalid and too-large amounts rejected',()=>!!tot([-5,90,90]).d.errs&&!!tot(['9.5',90,90]).d.errs&&!!tot([181,0,0]).d.errs);
+  t('Total kr entry: unbalanced round flagged',()=>{const d=tot([0,90,80]).d;return !d.balanced&&d.total===170});
+  t('Total kr entry: custom chips change the starting amount',()=>{const g=makeGame([]);g.mode='total';g.chips=[{id:'a',value:1,start:10},{id:'b',value:2,start:10},{id:'c',value:5,start:10},{id:'d',value:10,start:5}];g.count=4;const d=buildDraft(g,{p1:{total:'0'},p2:{total:'140'},p3:{total:'150'},p4:{total:'230'}});return d.balanced&&d.rows.map(r=>r.net).join()==='-130,10,20,100'});
+  const pass=T.filter(x=>x.ok).length;
+  $('testOut').innerHTML=`<p style="margin:6px 0;font-weight:600">${pass} of ${T.length} passed</p>`+T.map(x=>`<div class="test"><b class="${x.ok?'pos':'neg'}">${x.ok?'Pass':'Fail'}</b><span>${esc(x.name)}</span></div>`).join('');
+}
+
+/* ---------- boot ---------- */
+function start(data){
+  S=data?.S?migrate(data.S):load()||fresh();
+  if(!cur())S.cur=S.games[0].id;
+  if(S.stage==='review')S.stage='enter';
+  S.prefill??=true;S.pre??={};
+  if(!S.chipDefault){S.chipDefault=true;S.games.forEach(x=>{if(x.mode!=='chips'){x.mode='chips';if(x.id===S.cur&&S.stage==='enter'){S.inputs={};S.pre={}}}})}
+  prefillStart();
+  render();
+}
+window.claude?.hot?.snapshot?.(()=>({S}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
