@@ -2,12 +2,17 @@
 
 A mobile web app for tracking chip balances in card games (3–4 players) and working out who pays whom after several rounds.
 
-## Current state
+## Live app
 
-- `index.html` is a working prototype. It runs entirely in the browser and saves games in that browser only (localStorage).
-- Not deployed yet. The planned setup is Cloudflare Pages (the page) + Cloudflare D1 (the database), kept completely separate from the Tongits project.
+**https://huntzdk.github.io/ChipTally/**, hosted on GitHub Pages from the `main` branch (root folder). Every push to `main` updates the live app within a few minutes.
 
-## Features in the prototype
+On iPhone, open the address in Safari and choose Share → Add to Home Screen to get the chip icon and a full-screen app.
+
+## How data is saved
+
+Games are saved in the browser on each phone (localStorage), so each phone has its own history. Clearing the browser's website data, deleting the Home Screen app or changing phones removes it. There is no server or database.
+
+## Features
 
 - **Round:** enter each player's remaining chips per chip type (or a single total in kr). Boxes start filled with the starting chips. A round summary is shown before saving, with a warning if the table doesn't balance.
 - **Settlement:** each player's running balance and the fewest practical payments to settle up. Mark a game as paid & settled, or start a new game.
@@ -19,8 +24,12 @@ A mobile web app for tracking chip balances in card games (3–4 players) and wo
 
 Open `index.html` in a browser. No build step and no install needed.
 
-## Next steps
+## Files
 
-1. Confirm whether Tongits is on Cloudflare Pages or Workers.
-2. Add a D1 database and a small API so games are saved online.
-3. Deploy as a separate Cloudflare project (no changes to Tongits).
+- `index.html`: the whole app (no build step)
+- `manifest.webmanifest`: Home Screen name, colours and icons
+- `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`: app icons
+
+## Roll back
+
+If an update breaks something, revert that commit on GitHub (or `git revert <commit>` and push). Pages republishes the previous version.
