@@ -59,6 +59,12 @@ section.tab>.wrap{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px
 .ci{width:100%;height:clamp(36px,6dvh,50px);text-align:center;font-size:20px;font-weight:600;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0}
 .ci.big2{height:clamp(44px,7.5dvh,60px);font-size:24px}
 .pn.l{justify-content:flex-start;padding:0 4px;font-size:20px}
+.ll{display:flex;gap:2px;width:100%;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px;font-weight:600;touch-action:manipulation}
+.ll span{flex:1;display:flex;align-items:center;justify-content:center;border-radius:9px;font-size:15px;color:var(--mute)}
+.ll:not(.lo) span:first-child{background:var(--felt);color:#fff}
+.ll.lo span:last-child{background:var(--neg);color:#fff}
+.ci.lostin{color:var(--neg);border-color:light-dark(#f0a8b2,#6b2430)}
+.ci.lostin::placeholder{color:light-dark(#e8a0aa,#7a3a44)}
 .ci.pre{color:var(--mute);font-weight:500}
 .ci.bad{border-color:var(--neg);background:light-dark(#ffe8eb,#3a1218)}
 .rl{font-size:13px;color:var(--mute);font-weight:600;text-align:center}
@@ -244,14 +250,22 @@ function settle(bal){
   return out;
 }
 function buildDraft(g,inputs){
+  const anyLost=(g.mode||'chips')==='chips'&&active(g).some(p=>inputs[p.id]?.side==='lost');
   const errs=[],chips=g.chips.map(c=>({...c})),sv=startValue(chips),mode=g.mode||'chips',rows=active(g).map(p=>{
     const inp=inputs[p.id]||{};
     if(mode==='total'){const r=parse(inp.total,sv*g.count);if(r.err){errs.push(p.id+'-total');return null}return{pid:p.id,name:p.name,counts:null,value:r.n,net:r.n-sv}}
-    const counts={};let bad=false;
-    chips.forEach(c=>{const r=parse(inp[c.id],maxOf(g,c));if(r.err){errs.push(p.id+'-'+c.id);bad=true}else counts[c.id]=r.n});
-    return bad?null:{pid:p.id,name:p.name,counts,...calc(counts,chips)};
+    const counts={},lost=inp.side==='lost';let bad=false;
+    /* a "Lost" column holds chips lost (blank = 0, no upper limit); a "Left" column holds chips left */
+    chips.forEach(c=>{const raw=lost&&String(inp[c.id]??'').trim()===''?'0':inp[c.id],r=parse(raw,lost||anyLost?9999:maxOf(g,c));if(r.err){errs.push(p.id+'-'+c.id);bad=true}else counts[c.id]=r.n});
+    if(bad)return null;
+    if(lost){const v=chips.reduce((a,c)=>a+counts[c.id]*c.value,0);return{pid:p.id,name:p.name,counts,side:'lost',value:v,net:-v}}
+    return{pid:p.id,name:p.name,counts,...calc(counts,chips)};
   });
   if(errs.length)return{errs};
+  if(mode==='chips'&&rows.some(r=>r.side==='lost')){
+    const won=rows.reduce((a,r)=>a+Math.max(0,r.net),0),lostV=rows.reduce((a,r)=>a+Math.max(0,-r.net),0);
+    return{id:uid(),mode,chips,startValue:sv,rows,total:won,expected:lostV,balanced:won===lostV,chipTotals:null,lostMode:true};
+  }
   const total=rows.reduce((a,r)=>a+r.value,0),expected=sv*rows.length;
   const chipTotals=mode==='chips'?chips.map(c=>({value:c.value,have:rows.reduce((a,r)=>a+r.counts[c.id],0),want:c.start*rows.length})):null;
   return{id:uid(),mode,chips,startValue:sv,rows,total,expected,balanced:total===expected,chipTotals};
@@ -295,7 +309,7 @@ function prefillStart(){
   const fill=(inp,key,k,v)=>{if(String(inp[key]??'').trim()===''||S.pre[k]){inp[key]=String(v);S.pre[k]=true}};
   active(g).forEach(p=>{const inp=(S.inputs[p.id]??={});
     if((g.mode||'chips')==='total')fill(inp,'total',p.id+'-total',sv);
-    else g.chips.forEach(c=>fill(inp,c.id,p.id+'-'+c.id,c.start))});
+    else if(inp.side!=='lost')g.chips.forEach(c=>fill(inp,c.id,p.id+'-'+c.id,c.start))});
 }
 function clearRound(){S.inputs={};S.pre={};S.draft=null;S.stage='enter';prefillStart()}
 
@@ -323,8 +337,9 @@ function renderRound(){
   }else{
   grid.style.gridTemplateColumns=`32px repeat(${ps.length},minmax(0,1fr))`;
   h='<span></span>'+ps.map(p=>`<div class="pn">${esc(p.name)}</div>`).join('');
+  h+='<span></span>'+ps.map(p=>{const lo=S.inputs[p.id]?.side==='lost';return `<button class="ll${lo?' lo':''}" data-llpid="${p.id}" aria-label="${esc(p.name)}: entering chips ${lo?'lost':'left'}. Tap to switch." ${locked?'disabled':''}><span>Left</span><span>Lost</span></button>`}).join('');
   cs.forEach(c=>{h+=`<div class="cl" title="${c.value} kr chips">${chip(colorOf(g.chips,c.id),c.value)}</div>`+ps.map(p=>
-    `<input class="ci${S.pre?.[p.id+'-'+c.id]?' pre':''}" id="in-${p.id}-${c.id}" inputmode="numeric" enterkeyhint="next" autocomplete="off" placeholder="–" aria-label="${esc(p.name)}, ${c.value} kr chips left" data-pid="${p.id}" data-k="${c.id}" value="${esc(S.inputs[p.id]?.[c.id]??'')}" ${locked?'disabled':''}>`).join('')});
+    `<input class="ci${S.pre?.[p.id+'-'+c.id]?' pre':''}${S.inputs[p.id]?.side==='lost'?' lostin':''}" id="in-${p.id}-${c.id}" inputmode="numeric" enterkeyhint="next" autocomplete="off" placeholder="${S.inputs[p.id]?.side==='lost'?'0':'–'}" aria-label="${esc(p.name)}, ${c.value} kr chips ${S.inputs[p.id]?.side==='lost'?'lost':'left'}" data-pid="${p.id}" data-k="${c.id}" value="${esc(S.inputs[p.id]?.[c.id]??'')}" ${locked?'disabled':''}>`).join('')});
   h+='<div class="rl first">Left</div>'+ps.map(p=>`<div class="rv" id="val-${p.id}">–</div>`).join('');
   h+='<div class="rl">Net kr</div>'+ps.map(p=>`<div class="rn" id="net-${p.id}">–</div>`).join('');
   grid.innerHTML=h;}
@@ -334,33 +349,41 @@ function renderRound(){
   live();
 }
 function live(){
-  const g=cur(),sv=startValue(g.chips),tm=(g.mode||'chips')==='total';let tot=0,ok=true,firstErr='';
+  const g=cur(),sv=startValue(g.chips),tm=(g.mode||'chips')==='total',nets={};let tot=0,ok=true,firstErr='',anyLost=false;const someLost=!tm&&active(g).some(p=>S.inputs[p.id]?.side==='lost');
   const sign=v=>(v>0?'+':v<0?'−':'')+Math.abs(v);
   active(g).forEach(p=>{
     const inp=S.inputs[p.id]||{},counts={},n=$('net-'+p.id),val=$('val-'+p.id);let bad=false,value=0;
     const check=(key,max,label)=>{const r=parse(inp[key],max),el=$('in-'+p.id+'-'+key),typed=String(inp[key]??'').trim()!=='';
       if(el)el.classList.toggle('bad',!!(r.err&&typed));if(r.err&&typed&&!firstErr)firstErr=`${p.name}${label}: ${r.err}`;if(r.err)bad=true;return r};
     if(tm){const r=check('total',sv*g.count,'');if(!r.err)value=r.n}
-    else g.chips.forEach(c=>{const r=check(c.id,maxOf(g,c),`, ${c.value} kr`);if(!r.err)counts[c.id]=r.n});
+    else if(inp.side==='lost'){anyLost=true;g.chips.forEach(c=>{const t=String(inp[c.id]??'').trim(),el=$('in-'+p.id+'-'+c.id),r=t===''?{n:0}:parse(t,9999);
+        if(el)el.classList.toggle('bad',!!r.err);if(r.err){bad=true;if(!firstErr)firstErr=`${p.name}, ${c.value} kr lost: ${r.err}`}else counts[c.id]=r.n});
+      if(bad){ok=false;if(val)val.textContent='–';n.textContent='–';n.className='rn';return}
+      const lv=g.chips.reduce((a,c)=>a+counts[c.id]*c.value,0);nets[p.id]=-lv;if(val)val.textContent='lost '+lv;n.textContent=sign(-lv);n.className='rn '+cls(-lv);return}
+    else g.chips.forEach(c=>{const r=check(c.id,someLost?9999:maxOf(g,c),`, ${c.value} kr`);if(!r.err)counts[c.id]=r.n});
     if(bad){ok=false;if(val)val.textContent='–';n.textContent='–';n.className='rn';return}
     if(!tm)value=calc(counts,g.chips).value;
-    tot+=value;if(val)val.textContent=value+' kr';n.textContent=sign(value-sv);n.className='rn '+cls(value-sv);
+    nets[p.id]=value-sv;tot+=value;if(val)val.textContent=value+' kr';n.textContent=sign(value-sv);n.className='rn '+cls(value-sv);
   });
   $('endErr').textContent=firstErr;
   const exp=startValue(g.chips)*g.count,t=$('total');
+  if(anyLost){const won=Object.values(nets).reduce((a,v)=>a+Math.max(0,v),0),lost=Object.values(nets).reduce((a,v)=>a+Math.max(0,-v),0);
+    if(!ok){t.className='total';t.innerHTML=`So far: won <b>${won}</b> · lost <b>${lost}</b> kr`;return}
+    const b=won===lost;t.className='total'+(b?'':' warn');
+    t.innerHTML=b?`Balances: won <b>${won} kr</b> = lost <b>${lost} kr</b>`:`<b>Doesn't balance:</b> won ${won} kr but lost ${lost} kr (${won>lost?'+':'−'}${Math.abs(won-lost)}). Recount.`;return}
   if(!ok){t.className='total';t.innerHTML=`Table so far: <b>${tot}</b> of ${exp} kr`;return}
   const bal=tot===exp;t.className='total'+(bal?'':' warn');
   t.innerHTML=bal?`Table balances: <b>${tot} kr</b> = ${exp} kr`:`<b>Doesn't balance:</b> ${tot} kr, should be ${exp} kr (${tot>exp?'+':'−'}${Math.abs(tot-exp)}). Recount.`;
 }
 const chipTable=(chips,rows,nm)=>{if(!rows[0]?.counts)return `<div class="tscroll"><table><thead><tr><th>Player</th><th>Ended with</th><th>Net</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${nm(r)}</td><td>${r.value} kr</td><td class="${cls(r.net)}"><b>${kr(r.net)}</b></td></tr>`).join('')}</tbody></table></div>`;const cs=sorted(chips);
   return `<div class="tscroll"><table><thead><tr><th>Player</th>${cs.map(c=>`<th>${c.value} kr</th>`).join('')}<th>Left</th><th>Net</th></tr></thead><tbody>${
-    rows.map(r=>`<tr><td>${nm(r)}</td>${cs.map(c=>`<td>${r.counts[c.id]}</td>`).join('')}<td>${r.value}</td><td class="${cls(r.net)}"><b>${kr(r.net)}</b></td></tr>`).join('')}</tbody></table></div>`};
+    rows.map(r=>`<tr><td>${nm(r)}${r.side==='lost'?' <span class="mute" style="font-size:12px">(lost)</span>':''}</td>${cs.map(c=>`<td>${r.side==='lost'?'−':''}${r.counts[c.id]}</td>`).join('')}<td>${r.side==='lost'?'lost '+r.value:r.value}</td><td class="${cls(r.net)}"><b>${kr(r.net)}</b></td></tr>`).join('')}</tbody></table></div>`};
 function showReview(){
   const d=S.draft;
   renderRound();
   $('revTitle').textContent=`Round ${nextN(cur())} summary`;
-  $('revBody').innerHTML=`<div class="tscroll"><table><thead><tr><th>Player</th><th>Left</th><th>Net</th></tr></thead><tbody>${d.rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.value} kr</td><td class="${cls(r.net)}"><b>${kr(r.net)}</b></td></tr>`).join('')}</tbody></table></div>`+(d.balanced?`<p class="pos" style="font-weight:600;margin:6px 0 0">Balanced: ${d.total} kr on the table.</p>`
-    :`<div class="total warn" style="margin-top:8px"><b>Warning:</b> total is ${d.total} kr but should be ${d.expected} kr.${d.chipTotals?'<br>Chips: '+d.chipTotals.map(x=>`${x.have}×${x.value} kr${x.have!==x.want?` <b>(expected ${x.want})</b>`:''}`).join(', ')+'.':' Someone may have miscounted.'}
+  $('revBody').innerHTML=`<div class="tscroll"><table><thead><tr><th>Player</th><th>Left</th><th>Net</th></tr></thead><tbody>${d.rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.side==='lost'?'lost '+r.value:r.value} kr</td><td class="${cls(r.net)}"><b>${kr(r.net)}</b></td></tr>`).join('')}</tbody></table></div>`+(d.balanced?`<p class="pos" style="font-weight:600;margin:6px 0 0">${d.lostMode?`Balanced: won ${d.total} kr = lost ${d.expected} kr.`:`Balanced: ${d.total} kr on the table.`}</p>`
+    :`<div class="total warn" style="margin-top:8px"><b>Warning:</b> ${d.lostMode?`won ${d.total} kr but lost ${d.expected} kr.`:`total is ${d.total} kr but should be ${d.expected} kr.`}${d.chipTotals?'<br>Chips: '+d.chipTotals.map(x=>`${x.have}×${x.value} kr${x.have!==x.want?` <b>(expected ${x.want})</b>`:''}`).join(', ')+'.':' Someone may have miscounted.'}
       <label class="ack"><input type="checkbox" id="ack"> Save it anyway</label></div>`);
   $('revErr').textContent='';$('revSave').disabled=false;$('t-round').classList.add('reviewing');$('revSave').focus();
 }
@@ -386,7 +409,7 @@ function renderSettle(){
   let a='';
   if(askNew)a=`<div class="confirm">Start game ${S.games.reduce((m,x)=>Math.max(m,x.no),0)+1}? Game ${g.no} stays in History${isOpen(S,g)?' as <b>not settled</b>':''}. Names and chips carry over.<div class="two"><button class="ghost" data-new="no">Cancel</button><button class="big" style="min-height:44px;font-size:16px" data-new="yes">Start new game</button></div></div>`;
   else if(g.settledAt)a=`<div class="status done"><b>Settled</b> ${esc(when(g.settledAt))}</div><div class="two"><button class="ghost" data-settle="undo">Mark not settled</button><button class="big" style="min-height:44px;font-size:16px" data-new="ask">New game</button></div>`;
-  else if(g.rounds.length)a=`<div class="two"><button class="ghost" data-new="ask">New game</button><button class="big" style="min-height:44px;font-size:16px" data-settle="do">${isZero(g)?'Mark as settled':'Mark as paid & settled'}</button></div>`;
+  else if(g.rounds.length)a=`<div class="two"><button class="ghost" data-new="ask">New game</button><button class="big" style="min-height:44px;font-size:16px" data-settle="do">${isZero(g)?'Mark as settled':'Paid & settled'}</button></div>`;
   $('setActions').innerHTML=a;
 }
 
@@ -472,6 +495,9 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset,g=cur();
   if(d.tab){goTab(d.tab);return}
   if(d.close){close(d.close);if(d.close==='gsheet'){gOpen=gRound=gConfirm=null}return}
+  if(d.llpid){const inp=(S.inputs[d.llpid]??={});{
+      inp.side=inp.side==='lost'?'left':'lost';g.chips.forEach(c=>{inp[c.id]='';delete S.pre?.[d.llpid+'-'+c.id]});prefillStart();persist();renderRound();
+      document.getElementById('in-'+d.llpid+'-'+sorted(g.chips)[0].id)?.focus()}return}
   if(b.id==='openSetup'){renderSetup();open('setup');return}
   if(d.mode){g.mode=d.mode;S.inputs={};S.pre={};prefillStart();persist();renderSetup();render();return}
   if(d.count){g.count=+d.count;prefillStart();persist();renderSetup();render();return}
@@ -535,6 +561,14 @@ function runChecks(){
   t('Total kr entry: invalid and too-large amounts rejected',()=>!!tot([-5,90,90]).d.errs&&!!tot(['9.5',90,90]).d.errs&&!!tot([181,0,0]).d.errs);
   t('Total kr entry: unbalanced round flagged',()=>{const d=tot([0,90,80]).d;return !d.balanced&&d.total===170});
   t('Total kr entry: custom chips change the starting amount',()=>{const g=makeGame([]);g.mode='total';g.chips=[{id:'a',value:1,start:10},{id:'b',value:2,start:10},{id:'c',value:5,start:10},{id:'d',value:10,start:5}];g.count=4;const d=buildDraft(g,{p1:{total:'0'},p2:{total:'140'},p3:{total:'150'},p4:{total:'230'}});return d.balanced&&d.rows.map(r=>r.net).join()==='-130,10,20,100'});
+  const lostRound=(cols)=>{const g=makeGame([]);g.mode='chips';g.count=cols.length;const inp={};active(g).forEach((p,i)=>{const [side,a,b]=cols[i];inp[p.id]={side,c1:String(a),c2:String(b)}});return{g,d:buildDraft(g,inp)}};
+  t('Lost chips: lost 20×1 + 30×5 (170 kr) → net −170',()=>{const {d}=lostRound([['lost',20,30],['left',10,30],['left',10,30]]);return d.rows[0].net===-170&&d.lostMode});
+  t('Lost chips: loser −170, two winners +85 each → balanced',()=>{const {d}=lostRound([['lost',20,30],['left',15,26],['left',15,26]]);return d.balanced&&d.rows.map(r=>r.net).join()==='-170,85,85'});
+  t('Lost chips: two losers, one winner',()=>{const {d}=lostRound([['lost',5,2],['lost',0,4],['left',30,13]]);return d.balanced&&d.rows.map(r=>r.net).join()==='-15,-20,35'});
+  t('Lost chips: winners may hold more than the table’s chips when someone lost extra',()=>{const {d}=lostRound([['lost',20,30],['left',10,35],['left',20,17]]);return !d.errs&&d.balanced});
+  t('Lost chips: unbalanced round flagged',()=>{const {d}=lostRound([['lost',20,30],['left',10,10],['left',10,10]]);return !d.balanced&&d.total===0&&d.expected===170});
+  t('Lost chips: blank lost box counts as 0, invalid rejected',()=>{const g=makeGame([]);g.mode='chips';const base={p2:{c1:'10',c2:'10'},p3:{c1:'10',c2:'10'}};return buildDraft(g,{...base,p1:{side:'lost',c1:'',c2:'0'}}).rows[0].net===0&&!!buildDraft(g,{...base,p1:{side:'lost',c1:'x',c2:'0'}}).errs});
+  t('Lost chips: settlement adds up after the round',()=>{const {g,d}=lostRound([['lost',20,30],['left',15,26],['left',15,26]]);saveRound(g,d);const b=balances(g),tr=settle(b);return b.p1===-170&&tr.length===2&&tr.every(x=>x.from==='p1'&&x.amt===85)});
   const pass=T.filter(x=>x.ok).length;
   $('testOut').innerHTML=`<p style="margin:6px 0;font-weight:600">${pass} of ${T.length} passed</p>`+T.map(x=>`<div class="test"><b class="${x.ok?'pos':'neg'}">${x.ok?'Pass':'Fail'}</b><span>${esc(x.name)}</span></div>`).join('');
 }

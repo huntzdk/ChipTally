@@ -14,7 +14,7 @@ Games are saved in the browser on each phone (localStorage), so each phone has i
 
 ## Features
 
-- **Round:** enter each player's remaining chips per chip type (or a single total in kr). Boxes start filled with the starting chips. A round summary is shown before saving, with a warning if the table doesn't balance.
+- **Round:** a chip grid with a **Left / Lost** switch for each player (tap anywhere on it to switch). *Left*: type the chips the player has left (boxes start filled with the starting chips). *Lost*: type the chips the player lost, which can be more than he started with. The app checks that won = lost (or that the chips on the table add up) and shows a round summary before saving.
 - **Settlement:** each player's running balance and the fewest practical payments to settle up. Mark a game as paid & settled, or start a new game.
 - **History:** every game, marked settled or not settled, with every round inside it.
 - **Setup:** player names, 3 or 4 players, chip values (e.g. 1, 2, 5, 10 kr) and how many of each chip every player starts with.
